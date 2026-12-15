@@ -20,7 +20,11 @@ export async function loadModel(file: ModelFile, reply: Progress): Promise<Array
     if (await valid(buffer)) return buffer;
     await cache?.delete(url).catch(() => undefined);
   }
-  const response = await fetch(url, { credentials: "omit", mode: "same-origin" });
+  // Private preview hosts can require their session cookie even for static model files.
+  const response = await fetch(url, { credentials: "same-origin", mode: "same-origin" });
+  if (response.status === 401 || response.status === 403) {
+    throw new Error(`The host denied access to ${file}. If you are using a private preview, reopen it and try again.`);
+  }
   if (!response.ok || !response.body) throw new Error(`Could not download ${file}. Check your connection and retry.`);
   const reader = response.body.getReader();
   const output = new Uint8Array(size);

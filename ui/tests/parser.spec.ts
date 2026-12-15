@@ -26,18 +26,31 @@ test("renders and extracts a native PDF, then exports all three formats without 
   expect(models).toEqual([]);
 });
 
-test("reads a scanned PDF using real Pleias WASM, caches weights, and parses an image without further model requests", async ({ page, context }) => {
+test("reads a scanned PDF with protected model assets and reuses the verified weights for an image", async ({ page, context }) => {
   const requests: { url: string; method: string; body: string | null }[] = [];
   context.on("request", request => requests.push({ url: request.url(), method: request.method(), body: request.postData() }));
-  await context.route("**/*", route => new URL(route.request().url()).origin === "http://127.0.0.1:4173"
-    ? route.continue() : route.abort());
+  await context.addCookies([{
+    name: "test_preview_session", value: "valid", domain: "127.0.0.1", path: "/docnano-pleias/", httpOnly: true,
+  }]);
+  await context.route("**/*", async route => {
+    const request = route.request();
+    const url = new URL(request.url());
+    if (url.origin !== "http://127.0.0.1:4173") return route.abort();
+    if (url.pathname.includes("/runtime/models/")) {
+      const cookies = await request.headerValue("cookie");
+      if (!cookies?.split("; ").includes("test_preview_session=valid")) return route.fulfill({ status: 401 });
+    }
+    return route.continue();
+  });
   await page.goto("./app/");
   expect(await page.evaluate(() => crossOriginIsolated)).toBe(false);
   const fixtures = await scanFixtures(page);
   const input = page.locator("input[type=file]");
   await input.setInputFiles({ name: "scan.pdf", mimeType: "application/pdf", buffer: fixtures.pdf });
   await expect(page.getByAltText("First page preview")).toBeVisible({ timeout: 15_000 });
+  const modelResponse = page.waitForResponse(response => response.url().endsWith("/orient2_page.onnx"));
   await page.getByRole("button", { name: "Parse document" }).click();
+  expect((await modelResponse).status()).toBe(200);
   await page.getByRole("button", { name: "JSON", exact: true }).click();
   await expect(page.locator("pre")).toContainText("Text is recognized locally", { timeout: 60_000 });
   const output = JSON.parse((await page.locator("pre").textContent())!);
