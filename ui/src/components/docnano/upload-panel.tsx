@@ -2,14 +2,21 @@
 
 import { FileUp, X } from "lucide-react";
 import { useState } from "react";
-import { acceptedTypes, formatBytes, type OutputFormat, type ParseOptions } from "@/lib/docnano/parse-client";
+import { acceptedTypes, formatBytes, type OutputFormat } from "@/lib/docnano/parse-client";
 import { cn } from "@/lib/utils";
 
 type UploadPanelProps = {
   file: File | null;
   onFileChange: (file: File | null) => void;
-  options: ParseOptions;
-  onOptionsChange: (options: ParseOptions) => void;
+  format: OutputFormat;
+  onFormat: (format: OutputFormat) => void;
+  forceOcr: boolean;
+  onForceOcr: (force: boolean) => void;
+  preferHandwriting: boolean;
+  onPreferHandwriting: (prefer: boolean) => void;
+  previewUrl: string;
+  previewStatus: string;
+  onCancel: () => void;
   onParse: () => void;
   busy: boolean;
 };
@@ -22,7 +29,7 @@ const formats: { value: OutputFormat; label: string }[] = [
 
 const label = "font-mono text-[9.5px] uppercase tracking-[0.16em] text-muted-foreground";
 
-export function UploadPanel({ file, onFileChange, options, onOptionsChange, onParse, busy }: UploadPanelProps) {
+export function UploadPanel({ file, onFileChange, format, onFormat, forceOcr, onForceOcr, preferHandwriting, onPreferHandwriting, previewUrl, previewStatus, onParse, onCancel, busy }: UploadPanelProps) {
   const [dragging, setDragging] = useState(false);
 
   return (
@@ -73,8 +80,15 @@ export function UploadPanel({ file, onFileChange, options, onOptionsChange, onPa
               }}
             />
           </label>
-          <p className={cn(label, "mt-2 tracking-[0.1em]")}>PDF · PNG · JPG · DOCX · PPTX · XLSX</p>
+          <p className={cn(label, "mt-2 tracking-[0.1em]")}>PDF · PNG · JPEG · WEBP</p>
         </div>
+      )}
+
+      {previewStatus && <p role="status" className="mt-3 text-xs text-muted-foreground">{previewStatus}</p>}
+      {previewUrl && (
+        // eslint-disable-next-line @next/next/no-img-element -- A worker-generated local blob has no server image source.
+        <img src={previewUrl} alt={/\.pdf$/i.test(file?.name ?? "") ? "First page preview" : "Image preview"}
+          className="mt-3 max-h-64 w-full rounded border border-rule object-contain" />
       )}
 
       <p className={cn(label, "mt-5")}>Output format</p>
@@ -83,11 +97,11 @@ export function UploadPanel({ file, onFileChange, options, onOptionsChange, onPa
           <button
             key={item.value}
             type="button"
-            aria-pressed={item.value === options.format}
-            onClick={() => onOptionsChange({ ...options, format: item.value })}
+            aria-pressed={item.value === format}
+            onClick={() => onFormat(item.value)}
             className={cn(
               "rounded-sm px-3 py-1.5 font-mono text-[11px] transition-colors",
-              item.value === options.format ? "bg-card text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground",
+              item.value === format ? "bg-card text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground",
             )}
           >
             {item.label}
@@ -95,20 +109,21 @@ export function UploadPanel({ file, onFileChange, options, onOptionsChange, onPa
         ))}
       </div>
 
-      <p className={cn(label, "mt-5")}>Extraction options</p>
-      <div className="mt-2 flex flex-wrap gap-5">
-        {(["extractBlocks", "extractImages"] as const).map((key) => (
-          <label key={key} className="flex cursor-pointer items-center gap-2 text-muted-foreground">
-            <input
-              type="checkbox"
-              checked={options[key]}
-              onChange={(event) => onOptionsChange({ ...options, [key]: event.target.checked })}
-              className="size-3.5 accent-[hsl(var(--primary))]"
-            />
-            <span className="font-mono text-[11px]">{key === "extractBlocks" ? "extract_blocks" : "extract_images"}</span>
-          </label>
-        ))}
-      </div>
+      {/\.pdf$/i.test(file?.name ?? "") && (
+        <label className="mt-5 flex items-center gap-2 text-[13px] text-muted-foreground">
+          <input type="checkbox" checked={forceOcr} disabled={busy}
+            onChange={event => onForceOcr(event.target.checked)} className="accent-[hsl(var(--primary))]" />
+          Run OCR on every page
+        </label>
+      )}
+
+      {file && (
+        <label className="mt-3 flex items-center gap-2 text-[13px] text-muted-foreground">
+          <input type="checkbox" checked={preferHandwriting} disabled={busy}
+            onChange={event => onPreferHandwriting(event.target.checked)} className="accent-[hsl(var(--primary))]" />
+          Prefer Latin handwriting for OCR
+        </label>
+      )}
 
       <button
         type="button"
@@ -118,6 +133,8 @@ export function UploadPanel({ file, onFileChange, options, onOptionsChange, onPa
       >
         {busy ? "Parsing…" : "Parse document"}
       </button>
+      {busy && <button type="button" onClick={onCancel}
+        className="mt-2 w-full rounded-md border border-rule px-3 py-2 text-sm hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">Cancel</button>}
     </div>
   );
 }

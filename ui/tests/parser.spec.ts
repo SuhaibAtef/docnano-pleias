@@ -1,0 +1,150 @@
+import { expect, test } from "@playwright/test";
+import { readFile } from "node:fs/promises";
+import { nativePdf, scanFixtures } from "./fixtures";
+
+test("renders and extracts a native PDF, then exports all three formats without loading OCR", async ({ page, context }) => {
+  const models: string[] = [];
+  context.on("request", request => { if (request.url().includes("/models/")) models.push(request.url()); });
+  await page.goto("./app/");
+  await page.locator("input[type=file]").setInputFiles({ name: "private.pdf", mimeType: "application/pdf", buffer: nativePdf() });
+  await expect(page.getByAltText("First page preview")).toBeVisible({ timeout: 15_000 });
+  await page.getByRole("button", { name: "Parse document" }).click();
+  await expect(page.locator("pre")).toContainText("Native text stays on this device");
+  for (const [format, extension] of [["Markdown", "md"], ["JSON", "json"], ["Text", "txt"]]) {
+    await page.getByRole("button", { name: format, exact: true }).click();
+    const [download] = await Promise.all([
+      page.waitForEvent("download"),
+      page.getByRole("button", { name: "Download" }).click(),
+    ]);
+    expect(download.suggestedFilename()).toBe(`private.${extension}`);
+    const output = await readFile((await download.path())!, "utf8");
+    expect(output).toContain("Native text stays on this device");
+    if (format === "JSON") {
+      expect(JSON.parse(output).pages[0]).toMatchObject({ number: 1, source: "pdf-text", width: 612, height: 792 });
+    }
+  }
+  expect(models).toEqual([]);
+});
+
+test("reads a scanned PDF using real Pleias WASM, caches weights, and parses an image without further model requests", async ({ page, context }) => {
+  const requests: { url: string; method: string; body: string | null }[] = [];
+  context.on("request", request => requests.push({ url: request.url(), method: request.method(), body: request.postData() }));
+  await context.route("**/*", route => new URL(route.request().url()).origin === "http://127.0.0.1:4173"
+    ? route.continue() : route.abort());
+  await page.goto("./app/");
+  expect(await page.evaluate(() => crossOriginIsolated)).toBe(false);
+  const fixtures = await scanFixtures(page);
+  const input = page.locator("input[type=file]");
+  await input.setInputFiles({ name: "scan.pdf", mimeType: "application/pdf", buffer: fixtures.pdf });
+  await expect(page.getByAltText("First page preview")).toBeVisible({ timeout: 15_000 });
+  await page.getByRole("button", { name: "Parse document" }).click();
+  await page.getByRole("button", { name: "JSON", exact: true }).click();
+  await expect(page.locator("pre")).toContainText("Text is recognized locally", { timeout: 60_000 });
+  const output = JSON.parse((await page.locator("pre").textContent())!);
+  expect(output.pages[0]).toMatchObject({ source: "pleias-ocr", width: 500, height: 600 });
+  expect(output.pages[0].lines.length).toBeGreaterThanOrEqual(5);
+  expect(requests.some(r => r.url.endsWith("/det.onnx"))).toBe(true);
+  expect(requests.some(r => r.url.endsWith("/rec_base.onnx"))).toBe(true);
+  expect(requests.some(r => r.url.endsWith(".wasm"))).toBe(true);
+  const modelCount = requests.filter(r => r.url.includes("/models/")).length;
+  await page.getByRole("button", { name: "Remove selected file" }).click();
+  await input.setInputFiles({ name: "scan.png", mimeType: "image/png", buffer: fixtures.png });
+  await expect(page.getByAltText("Image preview")).toBeVisible();
+  await page.getByRole("button", { name: "Parse document" }).click();
+  await expect(page.locator("pre")).toContainText("The total is forty two", { timeout: 45_000 });
+  expect(requests.filter(r => r.url.includes("/models/"))).toHaveLength(modelCount);
+  const httpRequests = requests.filter(r => /^https?:/.test(r.url));
+  expect(httpRequests.filter(r => !["GET", "HEAD"].includes(r.method) || r.body || !r.url.startsWith("http://127.0.0.1:4173/docnano-pleias/"))).toEqual([]);
+});
+
+test("shows validation errors, handles cancellation and recovers at mobile width", async ({ page, context }) => {
+  await page.setViewportSize({ width: 375, height: 800 });
+  await page.goto("./app/");
+  const file = page.locator("input[type=file]");
+  await file.setInputFiles({ name: "bad.svg", mimeType: "image/svg+xml", buffer: Buffer.from("<svg/>") });
+  await expect(page.getByRole("alert").filter({ hasText: /.+/ })).toContainText("Choose a PDF");
+  await file.setInputFiles({ name: "failed.pdf", mimeType: "application/pdf", buffer: Buffer.from("not a PDF") });
+  await page.getByRole("button", { name: "Parse document" }).click();
+  await expect(page.getByRole("alert").filter({ hasText: /.+/ })).toBeVisible({ timeout: 15_000 });
+  await page.getByRole("button", { name: "Remove selected file" }).click();
+  await file.setInputFiles({ name: "native.pdf", mimeType: "application/pdf", buffer: nativePdf() });
+  await expect(page.getByAltText("First page preview")).toBeVisible({ timeout: 15_000 });
+  const pattern = "**/runtime/document-worker.mjs";
+  await context.route(pattern, () => {});
+  await page.getByRole("button", { name: "Parse document" }).click();
+  await page.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(page.getByText("Processing cancelled.", { exact: false })).toBeVisible();
+  await context.unrouteAll({ behavior: "ignoreErrors" });
+  await page.getByRole("button", { name: "Parse document" }).click();
+  await expect(page.locator("pre")).toContainText("Native text", { timeout: 15_000 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(375);
+});
+
+test("reconstructs a ruled grid from OCR and exports it as a Markdown table", async ({ page }) => {
+  await page.goto("./app/");
+  await page.evaluate(() => {
+    const canvas = document.createElement("canvas");
+    canvas.width = 1000;
+    canvas.height = 800;
+    const ctx = canvas.getContext("2d")!;
+    ctx.fillStyle = "white";
+    ctx.fillRect(0, 0, 1000, 800);
+    ctx.fillStyle = "black";
+    for (const x of [120, 500, 880]) ctx.fillRect(x, 180, 3, 360);
+    for (const y of [180, 300, 420, 537]) ctx.fillRect(120, y, 763, 3);
+    ctx.font = "38px sans-serif";
+    [["Item", "Count"], ["Apples", "Three"], ["Pears", "Seven"]].forEach((row, i) => {
+      row.forEach((text, col) => ctx.fillText(text, 155 + col * 380, 255 + i * 120));
+    });
+    const data = atob(canvas.toDataURL().split(",")[1]);
+    const transfer = new DataTransfer();
+    transfer.items.add(new File([Uint8Array.from(data, char => char.charCodeAt(0))], "counts.png", { type: "image/png" }));
+    document.querySelector("input[type=file]")!.closest("label")!.parentElement!.dispatchEvent(
+      new DragEvent("drop", { bubbles: true, cancelable: true, dataTransfer: transfer }),
+    );
+  });
+  await expect(page.getByAltText("Image preview")).toBeVisible();
+  await page.getByRole("button", { name: "Parse document" }).click();
+  await expect(page.locator("pre")).toContainText("| Apples | Three |", { timeout: 45_000 });
+  await page.getByRole("button", { name: "JSON", exact: true }).click();
+  const output = JSON.parse((await page.locator("pre").textContent())!);
+  expect(output.pages[0].tables[0].rows).toEqual([["Item", "Count"], ["Apples", "Three"], ["Pears", "Seven"]]);
+});
+
+test("recognizes a scanned formula with Pleias Math1D", async ({ page }) => {
+  await page.goto("./app/");
+  const png = await page.evaluate(() => {
+    const canvas = document.createElement("canvas");
+    canvas.width = 700;
+    canvas.height = 160;
+    const ctx = canvas.getContext("2d")!;
+    ctx.fillStyle = "white";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.fillStyle = "black";
+    ctx.font = "62px serif";
+    ctx.fillText("y = x² + 2x + 1", 90, 100);
+    return canvas.toDataURL().split(",")[1];
+  });
+  await page.locator("input[type=file]").setInputFiles({ name: "formula.png", mimeType: "image/png", buffer: Buffer.from(png, "base64") });
+  await page.getByRole("button", { name: "JSON", exact: true }).click();
+  await page.getByRole("button", { name: "Parse document" }).click();
+  await expect(page.locator("pre")).toContainText('"latex"', { timeout: 35_000 });
+  const output = JSON.parse((await page.locator("pre").textContent())!);
+  expect(output.pages[0].lines[0].latex.replaceAll(/\\mathrm\{([^}]+)\}/g, "$1")).toMatch(/y\s*=\s*x\^\{?2\}?\s*\+\s*2\s*x\s*\+\s*1/);
+});
+
+test("loads the real Latin handwriting specialist when preferred", async ({ page, context }) => {
+  const handwritingModel = context.waitForEvent("request", request => request.url().endsWith("/rec_hw_latin.onnx"));
+  await page.goto("./app/");
+  await page.locator("input[type=file]").setInputFiles({
+    name: "handwriting.png",
+    mimeType: "image/png",
+    buffer: await readFile(new URL("./assets/handwriting.png", import.meta.url)),
+  });
+  await page.getByRole("checkbox", { name: "Prefer Latin handwriting for OCR" }).check();
+  await page.getByRole("button", { name: "JSON", exact: true }).click();
+  await page.getByRole("button", { name: "Parse document" }).click();
+  await handwritingModel;
+  await expect(page.locator("pre")).toContainText("handwritten hello", { timeout: 45_000 });
+  expect(JSON.parse((await page.locator("pre").textContent())!).pages[0].lines[0].handwriting).toBe(true);
+});

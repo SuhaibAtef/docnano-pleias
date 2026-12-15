@@ -1,11 +1,7 @@
 import Link from "next/link";
 import { BookOpen, FileCode, LayoutDashboard } from "lucide-react";
 
-type SiteHeaderProps = {
-  lang?: string;
-};
-
-export async function SiteHeader({ lang: _lang }: SiteHeaderProps) {
+export function SiteHeader() {
   return (
     <>
       <a
@@ -21,20 +17,17 @@ export async function SiteHeader({ lang: _lang }: SiteHeaderProps) {
               dn
             </span>
             <span className="text-[15px] font-semibold tracking-tight">DocNano</span>
-            <span className="hidden rounded-sm border border-rule px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground sm:inline">
-              0.1.0
-            </span>
           </Link>
           <div className="flex items-center gap-4 md:gap-6">
-            <nav aria-label="Main navigation" className="flex items-center gap-4 text-[13px] md:gap-6">
+            <nav aria-label="Main navigation" className="flex items-center gap-3 text-xs sm:text-[13px] md:gap-6">
               <Link href="/" className="flex items-center gap-1.5 text-muted-foreground transition-colors hover:text-foreground">
-                <LayoutDashboard className="size-3.5" /> Overview
+                <LayoutDashboard className="hidden size-3.5 sm:block" /> Overview
               </Link>
               <Link href="/#parser" className="flex items-center gap-1.5 text-muted-foreground transition-colors hover:text-foreground">
-                <FileCode className="size-3.5" /> Parser
+                <FileCode className="hidden size-3.5 sm:block" /> Parser
               </Link>
               <Link href="/docs" className="flex items-center gap-1.5 text-muted-foreground transition-colors hover:text-foreground">
-                <BookOpen className="size-3.5" /> Documentation
+                <BookOpen className="hidden size-3.5 sm:block" /> Docs
               </Link>
             </nav>
           </div>
