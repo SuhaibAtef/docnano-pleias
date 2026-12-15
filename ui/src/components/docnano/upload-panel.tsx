@@ -15,6 +15,8 @@ type UploadPanelProps = {
   onForceOcr: (force: boolean) => void;
   preferHandwriting: boolean;
   onPreferHandwriting: (prefer: boolean) => void;
+  advancedLayout: boolean;
+  onAdvancedLayout: (enabled: boolean) => void;
   previewUrl: string;
   previewStatus: string;
   layoutPage?: Page;
@@ -31,7 +33,7 @@ const formats: { value: OutputFormat; label: string }[] = [
 
 const label = "font-mono text-[9.5px] uppercase tracking-[0.16em] text-muted-foreground";
 
-export function UploadPanel({ file, onFileChange, format, onFormat, forceOcr, onForceOcr, preferHandwriting, onPreferHandwriting, previewUrl, previewStatus, layoutPage, onParse, onCancel, busy }: UploadPanelProps) {
+export function UploadPanel({ file, onFileChange, format, onFormat, forceOcr, onForceOcr, preferHandwriting, onPreferHandwriting, advancedLayout, onAdvancedLayout, previewUrl, previewStatus, layoutPage, onParse, onCancel, busy }: UploadPanelProps) {
   const [dragging, setDragging] = useState(false);
 
   return (
@@ -123,6 +125,20 @@ export function UploadPanel({ file, onFileChange, format, onFormat, forceOcr, on
             onChange={event => onPreferHandwriting(event.target.checked)} className="accent-[hsl(var(--primary))]" />
           Prefer Latin handwriting for OCR
         </label>
+      )}
+
+      {file && (
+        <div className="mt-3 space-y-1">
+          <label className="flex items-center gap-2 text-[13px] text-muted-foreground">
+            <input type="checkbox" checked={advancedLayout} disabled={busy}
+              onChange={event => onAdvancedLayout(event.target.checked)}
+              aria-describedby="advanced-layout-help" className="accent-[hsl(var(--primary))]" />
+            Advanced layout (PP-DocLayoutV4)
+          </label>
+          <p id="advanced-layout-help" className="pl-5 text-xs text-muted-foreground">
+            Finds page regions. First use downloads 137 MB.
+          </p>
+        </div>
       )}
 
       <button

@@ -2,6 +2,7 @@ import type * as Pdf from "pdfjs-dist";
 import type { PDFPageProxy } from "pdfjs-dist";
 import type { Box, Line, Page, WorkerReply, WorkerRequest } from "../lib/docnano/parse-client";
 import { readingOrder } from "./layout";
+import { LayoutV4 } from "./layout-v4";
 import { runtimeUrl } from "./model-store";
 import { PleiasOcr } from "./ocr";
 import { grayscale } from "./pixels";
@@ -174,22 +175,24 @@ async function checkFormat(file: File) {
   return suffix === "pdf";
 }
 
-export async function processDocument({ file, action, forceOcr, preferHandwriting }: WorkerRequest, reply: Reply) {
+export async function processDocument({ file, action, forceOcr, preferHandwriting, advancedLayout }: WorkerRequest, reply: Reply) {
   const started = performance.now();
   const isPdf = await checkFormat(file);
   const pages: Page[] = [];
   const ocr = new PleiasOcr(reply, preferHandwriting);
+  const layout = action === "parse" && advancedLayout ? new LayoutV4(reply) : undefined;
   if (!isPdf) {
     if (action === "preview") {
       await preview(await renderImage(file, 800), reply);
       return;
     }
     const canvas = await renderImage(file, maxRasterEdge);
+    const layoutRegions = await layout?.read(canvas, canvas.width, canvas.height);
     const pixels = grayscale(canvas);
     canvas.width = 0;
     const status = () => reply({ type: "progress", label: "Recognizing image", current: 0, total: 1 });
     status();
-    pages.push({ number: 1, source: "pleias-ocr", width: pixels.width, height: pixels.height, ...await ocr.read(pixels, status) });
+    pages.push({ number: 1, source: "pleias-ocr", width: pixels.width, height: pixels.height, layoutRegions, ...await ocr.read(pixels, status) });
   } else {
     const { task, worker, port } = await openPdf(file);
     try {
@@ -211,9 +214,23 @@ export async function processDocument({ file, action, forceOcr, preferHandwritin
             try { native = await readNative(page); } catch { /* A damaged text layer can still render. */ }
           }
           if (native?.lines.some(line => /[\p{L}\p{N}]/u.test(line.text))) {
-            pages.push({ number, source: "pdf-text", width: viewport.width, height: viewport.height, ...native });
+            let layoutRegions: Page["layoutRegions"];
+            if (layout && !layout.warning) {
+              try {
+                const canvas = await renderPdf(page, 1200, 2);
+                try {
+                  layoutRegions = await layout.read(canvas, viewport.width, viewport.height);
+                } finally {
+                  canvas.width = 0;
+                }
+              } catch {
+                layout.warning = `Advanced layout could not render page ${number}. The extracted text is still available.`;
+              }
+            }
+            pages.push({ number, source: "pdf-text", width: viewport.width, height: viewport.height, layoutRegions, ...native });
           } else {
             const canvas = await renderPdf(page, maxRasterEdge, 2.5);
+            const layoutRegions = await layout?.read(canvas, viewport.width, viewport.height);
             const raster = grayscale(canvas);
             canvas.width = 0;
             const parsed = await ocr.read(raster, status);
@@ -221,7 +238,7 @@ export async function processDocument({ file, action, forceOcr, preferHandwritin
             const scaleBox = ([l, t, r, b]: Box): Box => [l * sx, t * sy, r * sx, b * sy];
             const lines = parsed.lines.map(line => ({ ...line, box: scaleBox(line.box) }));
             const tables = parsed.tables.map(table => ({ ...table, box: scaleBox(table.box) }));
-            pages.push({ number, source: "pleias-ocr", width: viewport.width, height: viewport.height, lines, tables });
+            pages.push({ number, source: "pleias-ocr", width: viewport.width, height: viewport.height, lines, tables, layoutRegions });
           }
         } finally {
           page.cleanup();
@@ -236,5 +253,5 @@ export async function processDocument({ file, action, forceOcr, preferHandwritin
       }
     }
   }
-  reply({ type: "result", document: { pages, elapsedMs: performance.now() - started } });
+  reply({ type: "result", document: { pages, elapsedMs: performance.now() - started, layoutWarning: layout?.warning } });
 }

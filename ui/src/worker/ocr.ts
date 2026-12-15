@@ -3,7 +3,8 @@ import type { Box, Line, Table, WorkerReply } from "../lib/docnano/parse-client"
 import { argmax, decodeCtc, logicalRtl, sigmoid } from "./ctc";
 import { FormulaReader } from "./math";
 import { readingOrder } from "./layout";
-import { loadModel, runtimeUrl, type ModelFile } from "./model-store";
+import { loadModel, type ModelFile } from "./model-store";
+import { inferenceRuntime } from "./inference-runtime";
 import { crop, decodeDetections, letterbox, quarterTurns, stripBounds, type Crop, type Detection, type Raster } from "./pixels";
 
 import { ruledTables } from "./tables";
@@ -38,29 +39,16 @@ function restoreBox(box: Box, image: Raster, turns: number): Box {
 
 export class PleiasOcr {
   private sessions = new Map<ModelFile, Inference>();
-  private ort?: typeof Ort;
   private adapter?: ReturnType<typeof hardwareAdapter>;
   private formulaReader?: FormulaReader;
   private vocab?: Record<Script, string[]>;
 
   constructor(private reply: Reply, private preferHandwriting = false) {}
 
-  private async runtime() {
-    if (!this.ort) {
-      const ort: typeof Ort = await import(runtimeUrl("ort/ort.webgpu.min.mjs"));
-      ort.env.wasm.numThreads = 1;
-      ort.env.wasm.wasmPaths = runtimeUrl("ort/");
-      ort.env.wasm.proxy = false;
-      ort.env.logLevel = "error";
-      this.ort = ort;
-    }
-    return this.ort;
-  }
-
   private async run(name: ModelFile, feeds: Record<string, Ort.Tensor>, outputs: string[], allowGpu = false) {
     let entry = this.sessions.get(name);
     if (!entry) {
-      const ort = await this.runtime();
+      const ort = await inferenceRuntime();
       const bytes = await loadModel(name, this.reply);
       const adapter = allowGpu ? await (this.adapter ??= hardwareAdapter()) : null;
       if (adapter) {
@@ -85,7 +73,7 @@ export class PleiasOcr {
   }
 
   private async batch(crops: Crop[], multiple: number, minimum = 0) {
-    const ort = await this.runtime();
+    const ort = await inferenceRuntime();
     const width = Math.max(minimum, ceilTo(Math.max(...crops.map(c => c.width)), multiple));
     const height = crops[0].height;
     const data = new Float32Array(crops.length * width * height);
@@ -101,7 +89,7 @@ export class PleiasOcr {
 
   private async detect(image: Raster, width: number, height: number) {
     const { tensor, scale } = letterbox(image, width, height);
-    const ort = await this.runtime();
+    const ort = await inferenceRuntime();
     const result = await this.run("det.onnx", {
       x: new ort.Tensor("float32", tensor.data, [1, 1, height, width]),
     }, ["seg", "dist"], true);
@@ -110,7 +98,7 @@ export class PleiasOcr {
 
   private async pageOrientation(image: Raster) {
     const { tensor } = letterbox(image, 512, 512);
-    const ort = await this.runtime();
+    const ort = await inferenceRuntime();
     const output = await this.run("orient2_page.onnx", {
       x: new ort.Tensor("float32", tensor.data, [1, 1, 512, 512]),
     }, ["logits"], true);
@@ -139,7 +127,7 @@ export class PleiasOcr {
   }
 
   private async route(image: Raster, lines: Detection[]): Promise<Route[]> {
-    const ort = await this.runtime();
+    const ort = await inferenceRuntime();
     const emb = new Float32Array(lines.length * 128);
     const geo = new Float32Array(lines.length * 8);
     const heights = lines.map(({ box }) => box[3] - box[1]).sort((a, b) => a - b);
@@ -212,7 +200,7 @@ export class PleiasOcr {
     const stats: [number, number, number] = [
       candidates.length, routes[candidates[0][0]].math, candidates.length / reads.size,
     ];
-    this.formulaReader ??= new FormulaReader(await this.runtime(), (name, feeds, outputs) => this.run(name, feeds, outputs),
+    this.formulaReader ??= new FormulaReader(await inferenceRuntime(), (name, feeds, outputs) => this.run(name, feeds, outputs),
       name => loadModel(name, this.reply));
     for (const [index, line] of candidates) {
       const latex = await this.formulaReader.read(crop(image, lines[index], 96, "math"), {

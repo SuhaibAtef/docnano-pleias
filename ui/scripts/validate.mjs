@@ -4,6 +4,7 @@ import { posix } from "node:path";
 
 const base = process.env.NEXT_PUBLIC_BASE_PATH || "";
 const { revision, files } = JSON.parse(await readFile("src/worker/models.json", "utf8"));
+const layout = JSON.parse(await readFile("src/worker/layout-model.json", "utf8"));
 const required = ["index.html", "app/index.html", "docs/index.html", "404.html", ".nojekyll", "robots.txt", "sitemap.xml",
   "runtime/document-worker.mjs", "runtime/pdf/pdf.mjs", "runtime/pdf/pdf.worker.mjs",
   "runtime/ort/ort.webgpu.min.mjs", "runtime/ort/ort-wasm-simd-threaded.asyncify.mjs",
@@ -27,4 +28,15 @@ for (const [name, { size, sha256 }] of Object.entries(files)) {
     throw new Error(`Invalid deployed model ${name}`);
   }
 }
-console.log(`Validated static routes, base paths, workers, WASM, notices, and ${Object.keys(files).length} model assets.`);
+
+const hash = createHash("sha256");
+for (let i = 0; i < Math.ceil(layout.size / layout.partBytes); i++) {
+  const file = `out/runtime/models/${layout.revision}/${layout.file}.part${i}`;
+  const data = await readFile(file);
+  if (data.length !== Math.min(layout.partBytes, layout.size - i * layout.partBytes)) {
+    throw new Error(`Unexpected layout model part size for ${file}`);
+  }
+  hash.update(data);
+}
+if (hash.digest("hex") !== layout.sha256) throw new Error("Invalid deployed layout model");
+console.log(`Validated static routes, workers, notices, ${Object.keys(files).length} Pleias assets and the PP-DocLayoutV4 model.`);
