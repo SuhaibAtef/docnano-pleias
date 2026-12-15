@@ -8,7 +8,7 @@ DocNano extracts text from native PDFs, scans and images directly in your browse
 
 1. Choose or drop a PDF, PNG, JPEG or WebP up to 50 MB.
 2. Preview the file, then select **Parse document**. For a PDF with an incomplete or incorrect embedded text layer, select **Run OCR on every page**.
-3. Review the output or switch formats. Use **Copy** or **Download** to save it.
+3. Turn on **Layout overlay** to see detected text boxes and table outlines on the image or first PDF page. Review the output or switch formats. Use **Copy** or **Download** to save it.
 
 Scanned pages load model weights from the same site. Those weights can be reused from the browser cache. Native PDFs with usable text bypass the OCR runtime. Desktop Chromium is the tested baseline. Use shorter documents on memory-constrained devices. PDF previews show the first page and PDFs are limited to 150 pages.
 
