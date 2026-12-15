@@ -22,14 +22,29 @@ function stream(body: string | Buffer, options = "") {
     Buffer.from(body), Buffer.from("\nendstream")]);
 }
 
-export function nativePdf() {
+export function nativePdf(contents = "BT /F1 24 Tf 64 680 Td (Native text stays on this device) Tj ET") {
   return makePdf([
     "<< /Type /Catalog /Pages 2 0 R >>",
     "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
     "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>",
     "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
-    stream("BT /F1 24 Tf 64 680 Td (Native text stays on this device) Tj ET"),
+    stream(contents),
   ]);
+}
+
+export function nativeTablePdf() {
+  const columns = [60, 125, 192];
+  const rows = [680, 656, 632, 608];
+  const grid = [
+    ...columns.map(x => `${x} 608 m ${x} 680 l`),
+    ...rows.map(y => `60 ${y} m 192 ${y} l`),
+  ].join("\n");
+  const labels = [["Item name", "Count"], ["Apples", "Three"], ["Pears", "Seven"]];
+  const text = labels.flatMap(([left, right], i) => [
+    `BT /F1 11 Tf 64 ${667 - i * 24} Td (${left}) Tj ET`,
+    `BT /F1 11 Tf 128 ${667 - i * 24} Td (${right}) Tj ET`,
+  ]).join("\n");
+  return nativePdf(`0.8 w\n${grid}\nS\nBT /F1 20 Tf 60 720 Td (Inventory) Tj ET\n${text}`);
 }
 
 export async function scanFixtures(page: Page) {

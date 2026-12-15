@@ -18,7 +18,7 @@ export default function DocsPage() {
       <section id="privacy" className="space-y-2">
         <h2 className="text-xl font-semibold">Privacy and browser support</h2>
         <p>PDF rendering and OCR run in your browser. Your files and results stay on your device. The site serves the app, PDF support assets and Pleias weights. The browser can cache the weights between visits.</p>
-        <p>Use a current browser with WebAssembly and OffscreenCanvas. Scanned pages and images can recover rectangular ruled tables. Complex layouts, borderless tables and spanning cells need manual review.</p>
+        <p>Use a current browser with WebAssembly and OffscreenCanvas. Native PDFs, scanned pages and images can preserve simple tables with visible row and column borders in Markdown and JSON. Borderless tables and merged cells can appear as text.</p>
       </section>
       <Link className="text-primary underline" href="/app">Open the parser</Link>
     </article>

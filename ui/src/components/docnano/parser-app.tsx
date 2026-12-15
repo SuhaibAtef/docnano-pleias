@@ -123,6 +123,8 @@ export function ParserApp() {
     }
   }
 
+  const tableCount = result?.pages.reduce((sum, page) => sum + (page.tables?.length ?? 0), 0) ?? 0;
+
   return (
     <div className="mt-8 grid gap-4 lg:grid-cols-[minmax(0,0.72fr)_minmax(0,1.28fr)] lg:items-start">
       <UploadPanel file={file} onFileChange={chooseFile} format={format} onFormat={setFormat}
@@ -137,6 +139,12 @@ export function ParserApp() {
           </div>
         )}
         {note && <p role="status" className="text-[13px] text-muted-foreground">{note}</p>}
+        {tableCount > 0 && (
+          <p role="status" className="text-[13px] text-muted-foreground">
+            {tableCount === 1 ? "1 table detected." : `${tableCount} tables detected.`}
+            {format === "text" && " Switch to Markdown or JSON to keep rows and columns."}
+          </p>
+        )}
         <ResultPanel sourceName={file?.name ?? null} result={result && formatResult(result, format)} error={error} busy={busy} />
       </div>
     </div>

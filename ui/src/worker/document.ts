@@ -5,6 +5,7 @@ import { readingOrder } from "./layout";
 import { runtimeUrl } from "./model-store";
 import { PleiasOcr } from "./ocr";
 import { grayscale } from "./pixels";
+import { cellAt, findRuledGrids, readTables, type TableGrid } from "./tables";
 
 type Reply = (message: WorkerReply) => void;
 type CanvasPair = { canvas: OffscreenCanvas; context: OffscreenCanvasRenderingContext2D };
@@ -68,11 +69,37 @@ async function renderPdf(page: PDFPageProxy, edge: number, preferredScale: numbe
   return canvas;
 }
 
-async function readNative(page: PDFPageProxy): Promise<Line[]> {
+async function readNative(page: PDFPageProxy) {
   const viewport = page.getViewport({ scale: 1 });
   const { items } = await page.getTextContent();
   const lines: Line[] = [];
+  let grids: TableGrid[] = [];
+  if (items.filter(item => "str" in item && item.str.trim()).length >= 4) {
+    try {
+      const canvas = await renderPdf(page, 1800, 2);
+      try {
+        const scaleX = viewport.width / canvas.width;
+        const scaleY = viewport.height / canvas.height;
+        grids = findRuledGrids(grayscale(canvas)).map(({ x, y }) => ({
+          x: x.map(value => value * scaleX),
+          y: y.map(value => value * scaleY),
+        }));
+      } finally {
+        canvas.width = 0;
+      }
+    } catch {
+      // Native text can still be extracted if the page graphics fail to render.
+    }
+  }
+  const cellKey = (box: Box) => {
+    for (const [index, grid] of grids.entries()) {
+      const cell = cellAt(grid, box);
+      if (cell) return `${index}/${cell.row}/${cell.column}`;
+    }
+    return "";
+  };
   let active: Line | undefined;
+  let activeCell = "";
   for (const item of items) {
     if (!("str" in item)) continue;
     if (!item.str.trim()) {
@@ -92,19 +119,22 @@ async function readNative(page: PDFPageProxy): Promise<Line[]> {
       Math.min(viewport.width, Math.max(...points.map(p => p[0]))), Math.min(viewport.height, Math.max(...points.map(p => p[1]))),
     ];
     if (box[2] <= box[0] || box[3] <= box[1]) continue;
+    const cell = cellKey(box);
     const gap = active ? Math.max(box[0] - active.box[2], active.box[0] - box[2]) : Infinity;
-    if (active && Math.abs(active.box[3] - box[3]) < height * 0.45 && gap <= height * 1.6) {
+    if (active && activeCell === cell && Math.abs(active.box[3] - box[3]) < height * 0.45 && gap <= height * 1.6) {
       if (gap > height * 0.13 && !active.text.endsWith(" ") && !item.str.startsWith(" ")) active.text += " ";
       active.text += item.str;
       active.box = [Math.min(active.box[0], box[0]), Math.min(active.box[1], box[1]),
         Math.max(active.box[2], box[2]), Math.max(active.box[3], box[3])];
     } else {
       active = { text: item.str, box };
+      activeCell = cell;
       lines.push(active);
     }
     if (item.hasEOL) active = undefined;
   }
-  return readingOrder(lines.map(line => ({ ...line, text: line.text.trim() })), viewport.width);
+  const ordered = readingOrder(lines.map(line => ({ ...line, text: line.text.trim() })), viewport.width);
+  return { lines: ordered, tables: readTables(grids, ordered, 3) };
 }
 
 async function renderImage(file: File, edge: number) {
@@ -176,12 +206,12 @@ export async function processDocument({ file, action, forceOcr, preferHandwritin
         const page = await pdf.getPage(number);
         try {
           const viewport = page.getViewport({ scale: 1 });
-          let lines: Line[] = [];
+          let native: Awaited<ReturnType<typeof readNative>> | undefined;
           if (!forceOcr) {
-            try { lines = await readNative(page); } catch { /* A damaged text layer can still render. */ }
+            try { native = await readNative(page); } catch { /* A damaged text layer can still render. */ }
           }
-          if (lines.some(line => /[\p{L}\p{N}]/u.test(line.text))) {
-            pages.push({ number, source: "pdf-text", width: viewport.width, height: viewport.height, lines });
+          if (native?.lines.some(line => /[\p{L}\p{N}]/u.test(line.text))) {
+            pages.push({ number, source: "pdf-text", width: viewport.width, height: viewport.height, ...native });
           } else {
             const canvas = await renderPdf(page, maxRasterEdge, 2.5);
             const raster = grayscale(canvas);
@@ -189,7 +219,7 @@ export async function processDocument({ file, action, forceOcr, preferHandwritin
             const parsed = await ocr.read(raster, status);
             const sx = viewport.width / raster.width, sy = viewport.height / raster.height;
             const scaleBox = ([l, t, r, b]: Box): Box => [l * sx, t * sy, r * sx, b * sy];
-            lines = parsed.lines.map(line => ({ ...line, box: scaleBox(line.box) }));
+            const lines = parsed.lines.map(line => ({ ...line, box: scaleBox(line.box) }));
             const tables = parsed.tables.map(table => ({ ...table, box: scaleBox(table.box) }));
             pages.push({ number, source: "pleias-ocr", width: viewport.width, height: viewport.height, lines, tables });
           }

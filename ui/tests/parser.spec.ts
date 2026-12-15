@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { readFile } from "node:fs/promises";
-import { nativePdf, scanFixtures } from "./fixtures";
+import { nativePdf, nativeTablePdf, scanFixtures } from "./fixtures";
 
 test("renders and extracts a native PDF, then exports all three formats without loading OCR", async ({ page, context }) => {
   const models: string[] = [];
@@ -23,6 +23,27 @@ test("renders and extracts a native PDF, then exports all three formats without 
       expect(JSON.parse(output).pages[0]).toMatchObject({ number: 1, source: "pdf-text", width: 612, height: 792 });
     }
   }
+  expect(models).toEqual([]);
+});
+
+test("extracts a ruled table from a native PDF without downloading OCR", async ({ page, context }) => {
+  const models: string[] = [];
+  context.on("request", request => { if (request.url().includes("/models/")) models.push(request.url()); });
+  await page.goto("./app/");
+  await page.locator("input[type=file]").setInputFiles({
+    name: "inventory.pdf", mimeType: "application/pdf", buffer: nativeTablePdf(),
+  });
+  await page.getByRole("button", { name: "Parse document" }).click();
+  const result = page.locator("pre");
+  await expect(result).toContainText("| Item name | Count |");
+  await expect(page.getByText("1 table detected.")).toBeVisible();
+  await expect(result).toContainText("| Apples | Three |");
+  await expect(result).toContainText("Inventory");
+  await page.getByRole("button", { name: "JSON", exact: true }).click();
+  const parsed = JSON.parse((await result.textContent())!);
+  expect(parsed.pages[0].source).toBe("pdf-text");
+  expect(parsed.pages[0].tables.map((table: { rows: string[][] }) => table.rows))
+    .toEqual([[["Item name", "Count"], ["Apples", "Three"], ["Pears", "Seven"]]]);
   expect(models).toEqual([]);
 });
 
