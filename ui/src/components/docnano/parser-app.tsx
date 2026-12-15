@@ -130,7 +130,7 @@ export function ParserApp() {
       <UploadPanel file={file} onFileChange={chooseFile} format={format} onFormat={setFormat}
         forceOcr={forceOcr} onForceOcr={setForceOcr} preferHandwriting={preferHandwriting}
         onPreferHandwriting={setPreferHandwriting} onParse={run} onCancel={cancel} busy={busy}
-        previewUrl={previewUrl} previewStatus={previewStatus} />
+        previewUrl={previewUrl} previewStatus={previewStatus} layoutPage={result?.pages[0]} />
       <div className="min-w-0 space-y-3">
         {progress && (
           <div role="status" className="rounded-md border border-rule bg-card px-4 py-3 text-[13px]">

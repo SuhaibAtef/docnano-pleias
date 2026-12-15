@@ -2,7 +2,8 @@
 
 import { FileUp, X } from "lucide-react";
 import { useState } from "react";
-import { acceptedTypes, formatBytes, type OutputFormat } from "@/lib/docnano/parse-client";
+import { acceptedTypes, formatBytes, type OutputFormat, type Page } from "@/lib/docnano/parse-client";
+import { DocumentPreview } from "@/components/docnano/document-preview";
 import { cn } from "@/lib/utils";
 
 type UploadPanelProps = {
@@ -16,6 +17,7 @@ type UploadPanelProps = {
   onPreferHandwriting: (prefer: boolean) => void;
   previewUrl: string;
   previewStatus: string;
+  layoutPage?: Page;
   onCancel: () => void;
   onParse: () => void;
   busy: boolean;
@@ -29,7 +31,7 @@ const formats: { value: OutputFormat; label: string }[] = [
 
 const label = "font-mono text-[9.5px] uppercase tracking-[0.16em] text-muted-foreground";
 
-export function UploadPanel({ file, onFileChange, format, onFormat, forceOcr, onForceOcr, preferHandwriting, onPreferHandwriting, previewUrl, previewStatus, onParse, onCancel, busy }: UploadPanelProps) {
+export function UploadPanel({ file, onFileChange, format, onFormat, forceOcr, onForceOcr, preferHandwriting, onPreferHandwriting, previewUrl, previewStatus, layoutPage, onParse, onCancel, busy }: UploadPanelProps) {
   const [dragging, setDragging] = useState(false);
 
   return (
@@ -86,9 +88,7 @@ export function UploadPanel({ file, onFileChange, format, onFormat, forceOcr, on
 
       {previewStatus && <p role="status" className="mt-3 text-xs text-muted-foreground">{previewStatus}</p>}
       {previewUrl && (
-        // eslint-disable-next-line @next/next/no-img-element -- A worker-generated local blob has no server image source.
-        <img src={previewUrl} alt={/\.pdf$/i.test(file?.name ?? "") ? "First page preview" : "Image preview"}
-          className="mt-3 max-h-64 w-full rounded border border-rule object-contain" />
+        <DocumentPreview key={previewUrl} url={previewUrl} page={layoutPage} isPdf={/\.pdf$/i.test(file?.name ?? "")} />
       )}
 
       <p className={cn(label, "mt-5")}>Output format</p>
