@@ -12,6 +12,7 @@ export function ParserApp() {
   const [format, setFormat] = useState<OutputFormat>("markdown");
   const [forceOcr, setForceOcr] = useState(false);
   const [preferHandwriting, setPreferHandwriting] = useState(false);
+  const [advancedLayout, setAdvancedLayout] = useState(false);
   const [result, setResult] = useState<ParsedDocument | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [note, setNote] = useState("");
@@ -92,7 +93,7 @@ export function ParserApp() {
     setResult(null);
     setProgress({ type: "progress", label: "Opening document", current: 0, total: 1 });
     try {
-      const current = start({ file, action: "parse", forceOcr, preferHandwriting });
+      const current = start({ file, action: "parse", forceOcr, preferHandwriting, advancedLayout });
       worker.current = current;
       const finish = () => {
         current.terminate();
@@ -129,7 +130,7 @@ export function ParserApp() {
     <div className="mt-8 grid gap-4 lg:grid-cols-[minmax(0,0.72fr)_minmax(0,1.28fr)] lg:items-start">
       <UploadPanel file={file} onFileChange={chooseFile} format={format} onFormat={setFormat}
         forceOcr={forceOcr} onForceOcr={setForceOcr} preferHandwriting={preferHandwriting}
-        onPreferHandwriting={setPreferHandwriting} onParse={run} onCancel={cancel} busy={busy}
+        onPreferHandwriting={setPreferHandwriting} advancedLayout={advancedLayout} onAdvancedLayout={setAdvancedLayout} onParse={run} onCancel={cancel} busy={busy}
         previewUrl={previewUrl} previewStatus={previewStatus} layoutPage={result?.pages[0]} />
       <div className="min-w-0 space-y-3">
         {progress && (
@@ -139,6 +140,7 @@ export function ParserApp() {
           </div>
         )}
         {note && <p role="status" className="text-[13px] text-muted-foreground">{note}</p>}
+        {result?.layoutWarning && <p role="status" className="text-[13px] text-muted-foreground">{result.layoutWarning}</p>}
         {tableCount > 0 && (
           <p role="status" className="text-[13px] text-muted-foreground">
             {tableCount === 1 ? "1 table detected." : `${tableCount} tables detected.`}

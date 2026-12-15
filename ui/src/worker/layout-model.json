@@ -1,0 +1,9 @@
+{
+  "repository": "sinkect/PP-DocLayoutV4-ONNX-WebGPU",
+  "revision": "07136ae0c10b13d7c8518276876680b2db39b32f",
+  "sourceFile": "inference.onnx",
+  "file": "pp-doclayout-v4.onnx",
+  "size": 136864442,
+  "sha256": "ce6b47d953d79dbf0f8ff2221dca489f7ecf99883beb22a0ec7274b7a8950a64",
+  "partBytes": 16777216
+}

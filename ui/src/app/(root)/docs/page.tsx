@@ -11,7 +11,7 @@ export default function DocsPage() {
         <p>Choose a PDF, PNG, JPEG or WebP up to 50 MB. PDFs can contain up to 150 pages. Preview the first page and choose Parse document.</p>
         <p>DocNano reads embedded PDF text when available and runs OCR on scanned pages. Select Run OCR on every page for a PDF with incomplete embedded text. Prefer Latin handwriting for cursive or handwritten text.</p>
       </section>
-      <p>After parsing, turn on Layout overlay to see the detected text boxes and table outlines on the image or first PDF page.</p>
+      <p>After parsing, turn on Layout overlay to see the detected text boxes and table outlines on the image or first PDF page. Select Advanced layout before parsing to add PP-DocLayoutV4 region outlines and JSON coordinates. It downloads about 137 MB on first use. Table regions can appear even when no cells were recovered.</p>
       <section id="exports" className="space-y-2">
         <h2 className="text-xl font-semibold">Exports</h2>
         <p>Switch between Markdown, plain text and JSON after parsing. JSON contains page dimensions, source, bounding boxes and LaTeX for accepted formula candidates. Review reading order on complex pages.</p>

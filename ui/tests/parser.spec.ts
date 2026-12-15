@@ -218,3 +218,43 @@ test("routes padded Arabic and Chinese lines to their dedicated Pleias recognize
     await page.getByRole("button", { name: "Remove selected file" }).click();
   }
 });
+
+test("uses the optional PP-DocLayoutV4 model and exports its page regions", async ({ page, context }) => {
+  const requests: string[] = [];
+  context.on("request", request => { if (request.url().includes("/models/")) requests.push(request.url()); });
+  await page.goto("./app/");
+  await page.locator("input[type=file]").setInputFiles({
+    name: "inventory.pdf", mimeType: "application/pdf", buffer: nativeTablePdf(),
+  });
+  const advanced = page.getByRole("checkbox", { name: /Advanced layout/ });
+  await expect(advanced).not.toBeChecked();
+  await advanced.check();
+  await page.getByRole("button", { name: "JSON", exact: true }).click();
+  await page.getByRole("button", { name: "Parse document" }).click();
+  const result = page.locator("pre");
+  await expect(result).toContainText('"layoutRegions"', { timeout: 60_000 });
+  const parsed = JSON.parse((await result.textContent())!).pages[0];
+  expect(parsed.source).toBe("pdf-text");
+  expect(parsed.tables).toHaveLength(1);
+  expect(parsed.layoutRegions).toEqual(expect.arrayContaining([
+    expect.objectContaining({ label: "table", confidence: expect.any(Number), polygon: expect.any(Array) }),
+  ]));
+  expect(requests).toHaveLength(9);
+  expect(requests.every(url => url.startsWith("http://127.0.0.1:4173/docnano-pleias/runtime/models/") && url.includes("pp-doclayout-v4.onnx.part"))).toBe(true);
+  await page.getByRole("button", { name: "Layout overlay" }).click();
+  const overlay = page.getByRole("img", { name: "First page layout overlay" });
+  await expect(overlay.locator('g[aria-label="Advanced layout regions"] polygon')).toHaveCount(parsed.layoutRegions.length);
+  await expect(overlay.locator('g[aria-label="Detected tables"] rect')).toHaveCount(1);
+});
+
+test("keeps extracted text available if the optional layout model cannot download", async ({ page, context }) => {
+  await context.route("**/pp-doclayout-v4.onnx.part0", route => route.fulfill({ status: 503 }));
+  await page.goto("./app/");
+  await page.locator("input[type=file]").setInputFiles({
+    name: "native.pdf", mimeType: "application/pdf", buffer: nativePdf(),
+  });
+  await page.getByRole("checkbox", { name: /Advanced layout/ }).check();
+  await page.getByRole("button", { name: "Parse document" }).click();
+  await expect(page.getByText(/Advanced layout could not finish/)).toBeVisible();
+  await expect(page.locator("pre")).toContainText("Native text stays on this device");
+});

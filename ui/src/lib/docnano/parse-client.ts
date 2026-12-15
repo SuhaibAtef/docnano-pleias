@@ -1,6 +1,11 @@
 export type OutputFormat = "markdown" | "json" | "text";
 export type Box = [left: number, top: number, right: number, bottom: number];
 export type Line = { text: string; box: Box; handwriting?: boolean; confidence?: number; latex?: string };
+export type LayoutRegion = {
+  label: string;
+  confidence: number;
+  polygon: [[number, number], [number, number], [number, number], [number, number]];
+};
 export type Table = { box: Box; rows: string[][] };
 export type Page = {
   number: number;
@@ -9,10 +14,11 @@ export type Page = {
   source: "pdf-text" | "pleias-ocr";
   lines: Line[];
   tables?: Table[];
+  layoutRegions?: LayoutRegion[];
 };
-export type ParsedDocument = { pages: Page[]; elapsedMs: number };
+export type ParsedDocument = { pages: Page[]; elapsedMs: number; layoutWarning?: string };
 export type ParseResult = { format: OutputFormat; text: string; elapsedMs: number };
-export type WorkerRequest = { file: File; action: "preview" | "parse"; forceOcr?: boolean; preferHandwriting?: boolean };
+export type WorkerRequest = { file: File; action: "preview" | "parse"; forceOcr?: boolean; preferHandwriting?: boolean; advancedLayout?: boolean };
 export type WorkerReply =
   | { type: "preview"; image: Blob }
   | { type: "progress"; label: string; current: number; total: number }
