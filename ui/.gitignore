@@ -37,3 +37,6 @@ code_template.zip
 enter.artifact.json
 .test-runtime
 .enter-runtime
+/public/runtime/
+/playwright-report/
+/test-results/

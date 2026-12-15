@@ -62,12 +62,12 @@ export function ResultPanel({ sourceName, result, error, busy }: ResultPanelProp
             <p className="text-[12.5px] leading-relaxed text-destructive">{error}</p>
           </div>
         ) : result ? (
-          <pre className="whitespace-pre-wrap break-words px-4 py-4 font-mono text-[11.5px] leading-relaxed text-foreground">
+          <pre className="[overflow-wrap:anywhere] whitespace-pre-wrap px-4 py-4 font-mono text-[11.5px] leading-relaxed text-foreground">
             {result.text}
           </pre>
         ) : (
           <p className="px-5 py-6 text-[13px] leading-relaxed text-muted-foreground">
-            {busy ? "Parsing your document. The first run downloads the OCR model, so it can take a while." : "Choose a document and press Parse to see its output here."}
+            {busy ? "Processing your document on this device." : "Choose a document and press Parse to see its output here."}
           </p>
         )}
       </div>

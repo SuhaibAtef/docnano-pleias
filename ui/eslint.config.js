@@ -8,6 +8,7 @@ export default defineConfig([
   globalIgnores([
     ".next/**",
     "out/**",
+    "public/runtime/**",
     "dist/**",
     "next-env.d.ts",
     "src/components/ui/**",
