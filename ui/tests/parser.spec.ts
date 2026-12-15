@@ -148,3 +148,22 @@ test("loads the real Latin handwriting specialist when preferred", async ({ page
   await expect(page.locator("pre")).toContainText("handwritten hello", { timeout: 45_000 });
   expect(JSON.parse((await page.locator("pre").textContent())!).pages[0].lines[0].handwriting).toBe(true);
 });
+
+test("routes padded Arabic and Chinese lines to their dedicated Pleias recognizers", async ({ page, context }) => {
+  await page.goto("./app/");
+  for (const [name, model, expected] of [
+    ["arabic", "rec_rtl.onnx", "مرحبا بالعالم"],
+    ["chinese", "rec_cjk.onnx", "这是一个中文测试"],
+  ]) {
+    const weights = context.waitForEvent("request", request => request.url().endsWith(`/${model}`));
+    await page.locator("input[type=file]").setInputFiles({
+      name: `${name}.png`,
+      mimeType: "image/png",
+      buffer: await readFile(new URL(`./assets/${name}.png`, import.meta.url)),
+    });
+    await page.getByRole("button", { name: "Parse document" }).click();
+    await weights;
+    await expect(page.locator("pre")).toHaveText(expected, { timeout: 35_000 });
+    await page.getByRole("button", { name: "Remove selected file" }).click();
+  }
+});

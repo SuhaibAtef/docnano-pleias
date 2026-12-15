@@ -34,7 +34,7 @@ The build fetches and verifies pinned public weights. The deployed artifact is `
 
 ## Verification
 
-The static export and all 16 pinned model/configuration assets were validated. Cloud Chromium ran six end-to-end tests for native PDF extraction, scanned PDF and image OCR, all export formats, model cache reuse, network privacy, mobile cancellation and recovery, ruled tables, LaTeX and Latin handwriting. Four unit tests passed. The dependency license check reviewed 158 production entries. The production registry audit reported no known vulnerabilities at the time of review.
+The static export and all 16 pinned model/configuration assets were validated. Cloud Chromium ran seven end-to-end tests for native PDF extraction, scanned PDF and image OCR, all export formats, model cache reuse, network privacy, mobile cancellation and recovery, ruled tables, LaTeX, Latin handwriting, and Arabic and Chinese script routing. Five unit tests passed. The dependency license check reviewed 158 production entries. The production registry audit reported no known vulnerabilities at the time of review.
 
 ## Attribution
 

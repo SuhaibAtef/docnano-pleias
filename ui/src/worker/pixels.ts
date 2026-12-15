@@ -149,3 +149,20 @@ export function decodeDetections(logits: Float32Array, distance: Float32Array, s
   }
   return lines;
 }
+
+export function stripBounds(image: Raster): Box | null {
+  const { width, height, data } = image;
+  let left = width, right = 0, top = height, bottom = 0;
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      if (data[y * width + x] >= 180) continue;
+      left = Math.min(left, x);
+      right = Math.max(right, x + 1);
+      top = Math.min(top, y);
+      bottom = Math.max(bottom, y + 1);
+    }
+  }
+  if (right - left < 3 || bottom - top < 3) return null;
+  const pad = Math.ceil((bottom - top) * 0.1);
+  return [Math.max(0, left - pad), Math.max(0, top - pad), Math.min(width, right + pad), Math.min(height, bottom + pad)];
+}

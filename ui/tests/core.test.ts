@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { formatResult, resultFileName, type Line, type ParsedDocument } from "../src/lib/docnano/parse-client";
 import { decodeCtc, logicalRtl } from "../src/worker/ctc";
 import { readingOrder } from "../src/worker/layout";
-import { decodeDetections, quarterTurns, type Raster } from "../src/worker/pixels";
+import { decodeDetections, quarterTurns, stripBounds, type Raster } from "../src/worker/pixels";
 
 test("greedy CTC honors the length, blanks and repeated tokens", () => {
   const ids = [2, 2, 0, 2, 1, 3, 3, 2];
@@ -37,4 +37,11 @@ test("orders separated columns and validates the export schema and escaping", ()
   assert.equal(formatResult(doc, "text").text, "<x> *1*");
   assert.deepEqual(JSON.parse(formatResult(doc, "json").text), { version: 1, pages: doc.pages });
   assert.equal(resultFileName("report.2026.pdf", "markdown"), "report.2026.md");
+});
+
+test("crops padded single lines and skips a blank raster", () => {
+  const image = { width: 20, height: 10, data: new Uint8Array(200).fill(255) };
+  assert.equal(stripBounds(image), null);
+  for (let y = 3; y < 7; y++) image.data.fill(0, y * 20 + 8, y * 20 + 13);
+  assert.deepEqual(stripBounds(image), [7, 2, 14, 8]);
 });

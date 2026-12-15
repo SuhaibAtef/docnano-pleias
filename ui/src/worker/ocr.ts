@@ -4,7 +4,7 @@ import { argmax, decodeCtc, logicalRtl, sigmoid } from "./ctc";
 import { FormulaReader } from "./math";
 import { readingOrder } from "./layout";
 import { loadModel, runtimeUrl, type ModelFile } from "./model-store";
-import { crop, decodeDetections, letterbox, quarterTurns, type Crop, type Detection, type Raster } from "./pixels";
+import { crop, decodeDetections, letterbox, quarterTurns, stripBounds, type Crop, type Detection, type Raster } from "./pixels";
 
 import { ruledTables } from "./tables";
 
@@ -227,7 +227,8 @@ export class PleiasOcr {
     const strip = image.height <= 420 && (image.width / image.height >= 1.8 || image.height <= 220);
     let lines: Detection[];
     if (strip) {
-      lines = [{ box: [0, 0, image.width, image.height], height: image.height, slope: 0, intercept: 0 }];
+      const box = stripBounds(image);
+      lines = box ? [{ box, height: box[3] - box[1], slope: 0, intercept: box[1] }] : [];
     } else {
       const { rotation, probability } = await this.pageOrientation(image);
       if ((rotation === 1 || rotation === 3) && probability >= 0.9) {
